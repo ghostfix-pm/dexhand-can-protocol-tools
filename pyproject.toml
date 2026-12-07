@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dexhand-can-protocol-tools"
+version = "1.0.0"
+description = "Zero-dependency multi-finger robotic hand CAN 2.0 frame encoder/decoder, CRC-8 checker, and offline SocketCAN candump diagnostic CLI for Unitree G1/H2 EDU labs."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [{name = "GUMA Robots Engineering", email = "opensource@lllrobots.com"}]
+
+[project.scripts]
+dexhand-can-cli = "dexhand_can_tools.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
