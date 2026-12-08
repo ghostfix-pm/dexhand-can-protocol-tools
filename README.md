@@ -1,8 +1,10 @@
-> **⭐ Part of the All-in-One [GUMA Unitree Toolkit (`guma-unitree-devkit`)](https://github.com/guma-robots/guma-unitree-devkit)** — install the complete Unitree engineering stack with one command, or try the **[Zero-Login 3D Sandbox](https://www.lllrobots.com/studio-demo/?lang=en&utm_source=github&utm_medium=module_banner)**.
-
 <div align="center">
-  <h1>CAN 2.0 Robotic Actuator Protocol Tools</h1>
-  <p><strong>Lightweight Python CAN 2.0A/2.0B frame encoder, CRC-8 checker, and SocketCAN <code>candump</code> log analyzer for robotic actuator labs.</strong></p>
+  <h1>DexHand CAN 2.0 &amp; SocketCAN Protocol Tools (<code>dexhand-can-protocol-tools</code>)</h1>
+  <p><strong>Linux SocketCAN (<code>can0</code>/<code>vcan0</code>) &amp; zero-dependency loopback CAN 2.0A/2.0B frame codec, interactive 6-DOF browser dexterous hand testbench, and <code>candump</code> replay / over-current / dropped-frame diagnoser.</strong></p>
+  <p>
+    <span>🌎 <strong>English</strong></span> |
+    <a href="README_zh.md">🇨🇳 简体中文</a>
+  </p>
   <p>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2563EB?style=flat-square" alt="License MIT"></a>
     <img src="https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.10+">
@@ -10,37 +12,70 @@
     <a href="https://github.com/guma-robots/guma-unitree-devkit"><img src="https://img.shields.io/badge/Toolkit-guma--unitree--devkit-16A34A?style=flat-square" alt="GUMA Unitree Toolkit"></a>
   </p>
   <p>
-    <img src="https://www.lllrobots.com/assets/github-media/quickstart_terminal_preview.png" width="88%" alt="CLI Terminal Preview">
+    <img src="https://www.lllrobots.com/assets/github-media/quickstart_terminal_preview.png" width="88%" alt="DexHand CAN 2.0 CLI Preview">
   </p>
 </div>
 
-## What It Does
+## ⚡ 3-Second Quickstart (Loopback CAN Bus + Browser Hand Testbench)
 
-- **CAN 2.0A / 2.0B Frame Codec**: Encode and decode standard 11-bit and extended 29-bit frames with built-in CRC-8 (`0x07`) verification.
-- **SocketCAN Log Diagnostics**: Replay `candump` captures to detect missing heartbeats, temperature spikes, and over-current faults before hardware tests.
-- **Zero External Dependencies**: Pure Python 3.10+ standard library utility for Unitree G1 EDU &amp; H2 EDU robotics labs.
-
-## ⚡ Quickstart
+Pure Python `3.10+` standard library (`dependencies = []`, zero Node/React build step):
 
 ```bash
-pip install --no-deps git+https://github.com/guma-robots/dexhand-can-protocol-tools.git
-dexhand-can-cli roundtrip-demo
-dexhand-can-cli diagnose --dump examples/synthetic_hand_candump.log --strict
+pip install --no-deps git+https://github.com/guma-robots/dexhand-can-protocol-tools.git@v2.0.0
+dexhand-can serve --backend loopback --port 8877
 ```
 
-This utility powers `guma can` inside **[GUMA Unitree Toolkit](https://github.com/guma-robots/guma-unitree-devkit)**.
-
-<details>
-<summary><strong>Development &amp; Local Tests</strong></summary>
+Open **`http://127.0.0.1:8877`** in your browser for the interactive 6-DOF dexterous hand canvas, per-finger angle sliders, 5 grasp presets (`open`, `pinch`, `power_grasp`, `point`, `tripod`), live raw CAN 2.0 hex frame monitor (`CRC-8` verified), downloadable `candump.log`, and one-key `Space` E-stop safe-open release — or drive it via REST/SSE:
 
 ```bash
+# Trigger a grasp preset (encodes 6 CRC-8 SocketCAN frames with 0.90x current cap)
+curl -s -X POST http://127.0.0.1:8877/api/v1/cmd/preset \
+  -H "Content-Type: application/json" \
+  -d '{"preset": "pinch", "max_current_ma": 1500}'
+
+# Command individual or all 6 finger angles (0..90 deg)
+curl -s -X POST http://127.0.0.1:8877/api/v1/cmd/fingers \
+  -H "Content-Type: application/json" \
+  -d '{"finger_index": 2, "angle_deg": 65.0, "max_current_ma": 1400}'
+
+# Unconditional safe-open E-stop (header-time dispatch, zero-torque 0 deg / 0 mA release)
+curl -s -X POST http://127.0.0.1:8877/api/v1/cmd/estop
+
+# Download live SocketCAN candump capture & run drop/over-current/CRC diagnostics
+curl -s "http://127.0.0.1:8877/api/v1/frames?format=candump&limit=100" -o live_capture.log
+dexhand-can replay --dump live_capture.log --strict
+```
+
+## 🔌 Real Linux SocketCAN (`can0` / `vcan0`)
+
+On Linux with native `socket.AF_CAN` (`vcan0` virtual bus or physical USB-CAN / `can0`), the local HTTP testbench binds strictly to IPv4 loopback (`127.0.0.1`, canonicalizing `localhost` -> `127.0.0.1`; use `ssh -L 8877:127.0.0.1:8877` or a TLS reverse proxy for remote access) and starts in **read-only monitoring mode** by default. The browser shell (`/`) and minimal bootstrap probe (`/api/v1/health`, returning version/backend/mode/estop status) remain accessible for UI boot, while `/api/v1/state`, `/api/v1/frames`, `/api/v1/events` (SSE), and all `/api/v1/cmd/*` routes enforce **`Authorization: Bearer` header-only authentication**:
+
+```bash
+# Optional: spin up a virtual Linux SocketCAN bus for bench testing
+sudo modprobe vcan && sudo ip link add dev vcan0 type vcan && sudo ip link set up vcan0
+
+# Default safe mode: read-only 0x300+node telemetry monitor (E-stop safe-open stays active)
+dexhand-can serve --backend socketcan --iface vcan0 --node-id 1 --port 8877
+
+# Explicitly allow CAN TX commands to hardware actuators:
+dexhand-can serve --backend socketcan --iface can0 --node-id 1 --allow-tx --max-current-ma 2000
+```
+
+## 🛠️ Offline `candump` Replay, Drop Detection &amp; Diagnostics
+
+```bash
+dexhand-can roundtrip-demo
+dexhand-can diagnose --dump examples/synthetic_hand_candump.log --check-drops --strict
+dexhand-can replay --dump examples/synthetic_hand_candump.log --strict
+
+# Run full unit + SocketCAN struct + localhost HTTP/SSE E2E test suite
 python3 -IB -m unittest discover -s tests -v
 ```
 
-- Parses saved `candump` captures only and never opens live CAN interfaces.
+## ⚠️ Hardware Safety Note
 
-</details>
+- Protocol layout (`0x200+node` command, `0x300+node` telemetry, SMBus CRC-8 `0x07`, 16-byte Linux `struct can_frame`) and current caps (`<= 2700 mA`) are open reference defaults. Always verify vendor CAN IDs, torque/current limits, and wired E-stop cutoffs before passing `--backend socketcan --allow-tx` to physical dexterous hands.
 
-## License
+## License &amp; Maintainer
 
-Code and documentation are released under [MIT](LICENSE). Optional commercial integration terms are in [`COMMERCIAL_LICENSE.md`](COMMERCIAL_LICENSE.md).
+Released under the [MIT License](LICENSE) (see [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)). Maintained by [GUMA Robots](https://www.lllrobots.com/en/opensource-hub.html) (`上海鼓马机器人有限公司`).
